@@ -1,4 +1,4 @@
-can I-- Add approval tokens table for email-based approvals
+-- Add approval tokens table for email-based approvals
 CREATE TABLE IF NOT EXISTS approval_tokens (
   id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
   token TEXT NOT NULL UNIQUE,

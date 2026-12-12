@@ -236,29 +236,18 @@ Currently supports dinner only. To add breakfast/lunch:
 
 ## 🚀 Deployment
 
-### Deploy to GitHub Pages (Recommended - FREE & Automatic!)
+### Deploy to Vercel (current setup)
 
-**Auto-deploys on every push to main!**
+The app is deployed on Vercel. `vercel.json` only pins the framework to Nuxt, so Vercel uses its zero-config Nuxt build (server routes such as `/api/scrape-recipe` become serverless functions). Don't set an output directory.
 
-1. Push your code to GitHub
-2. Add repository secrets (Settings → Secrets):
+1. Import the repository at [vercel.com](https://vercel.com) (or connect it under Project → Settings → Git)
+2. Add environment variables (Project → Settings → Environment Variables) for Production and Preview:
    - `SUPABASE_URL`
    - `SUPABASE_KEY`
-3. Enable GitHub Pages (Settings → Pages → Source: "GitHub Actions")
-4. Push to `main` branch
-5. Your app is live at: `https://YOUR-USERNAME.github.io/dinner-menus-6477/`
+   - Optional, for email approvals: `EMAILJS_SERVICE_ID`, `EMAILJS_TEMPLATE_ID`, `EMAILJS_PUBLIC_KEY`, `EMAIL_REQUESTER`, `EMAIL_APPROVER`
+3. Push to `main` and Vercel deploys automatically
 
-**See `GITHUB-PAGES-SETUP.md` for detailed instructions.**
-
-### Deploy to Vercel
-
-1. Push your code to GitHub
-2. Go to [vercel.com](https://vercel.com)
-3. Import your repository
-4. Add environment variables:
-   - `SUPABASE_URL`
-   - `SUPABASE_KEY`
-5. Deploy!
+Without `SUPABASE_URL` and `SUPABASE_KEY` every page returns a 500 error ("Your project's URL and Key are required to create a Supabase client").
 
 ### Deploy to Netlify
 
