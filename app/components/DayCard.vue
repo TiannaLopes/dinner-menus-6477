@@ -30,6 +30,9 @@
         <button @click="$emit('edit', menuItem)" class="text-sm text-primary-600 hover:text-primary-700">
           Edit
         </button>
+        <button @click="$emit('copy')" class="text-sm text-primary-600 hover:text-primary-700">
+          Replace with copy
+        </button>
         <button @click="$emit('delete', menuItem.id)" class="text-sm text-brown-600 hover:text-brown-700">
           Delete
         </button>
@@ -43,7 +46,7 @@
           + Add Meal
         </button>
         <button @click="$emit('copy')" class="text-sm text-primary-600 hover:text-primary-700">
-          Copy from date…
+          ⧉ Copy from another day
         </button>
       </div>
     </div>
@@ -64,8 +67,8 @@ defineProps<{
 
 defineEmits<{
   add: []
-  copy: []
   edit: [item: MenuItem]
   delete: [id: string]
+  copy: []
 }>()
 </script>

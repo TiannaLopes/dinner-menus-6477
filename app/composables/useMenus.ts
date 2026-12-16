@@ -125,66 +125,63 @@ export const useMenus = () => {
     if (error) throw error
   }
 
-  // Copy a meal (recipe / name / ingredients / notes) into a menu on a given day
-  const copyMealToDay = async (
-    source: Partial<MenuItem>,
-    menuId: string,
-    dayOfWeek: number
-  ) => {
+  // Fields from a menu item that carry over when copying it elsewhere
+  const copyableFields = (item: MenuItem) => ({
+    meal_type: item.meal_type || 'dinner',
+    recipe_id: item.recipe_id,
+    custom_meal_name: item.custom_meal_name,
+    ingredients: item.ingredients || [],
+    notes: item.notes,
+    assigned_to: item.assigned_to
+  })
+
+  // Copy a single meal into a given day of a target menu, replacing any meal already there
+  const copyMenuItemToDay = async (source: MenuItem, targetMenuId: string, targetDay: number) => {
+    const { error: delError } = await supabase
+      .from('menu_items')
+      .delete()
+      .eq('menu_id', targetMenuId)
+      .eq('day_of_week', targetDay)
+    if (delError) throw delError
+
     return addMenuItem({
-      menu_id: menuId,
-      day_of_week: dayOfWeek,
-      meal_type: 'dinner',
-      recipe_id: source.recipe_id ?? null,
-      custom_meal_name: source.custom_meal_name ?? null,
-      ingredients: source.ingredients ?? [],
-      notes: source.notes ?? null,
-      assigned_to: source.assigned_to ?? null
-    })
+      ...copyableFields(source),
+      menu_id: targetMenuId,
+      day_of_week: targetDay
+    } as Partial<MenuItem>)
   }
 
-  // Copy every meal from one week into another menu.
-  // Only fills days that don't already have a meal, unless `overwrite` is true.
-  const copyWeekMeals = async (
+  // Copy every meal from one menu into another.
+  // overwrite=false keeps days in the target that already have a meal.
+  const copyMenuItemsToMenu = async (
     sourceItems: MenuItem[],
     targetMenuId: string,
-    existingItems: MenuItem[] = [],
-    overwrite = false
+    existingTargetItems: MenuItem[],
+    overwrite: boolean
   ) => {
-    const occupiedDays = new Set(existingItems.map(i => i.day_of_week))
+    const occupiedDays = new Set(existingTargetItems.map(i => i.day_of_week))
+    const toCopy = sourceItems.filter(i => overwrite || !occupiedDays.has(i.day_of_week))
+    if (!toCopy.length) return 0
 
     if (overwrite) {
-      const toReplace = existingItems.filter(i =>
-        sourceItems.some(s => s.day_of_week === i.day_of_week)
-      )
-      if (toReplace.length) {
-        const { error } = await supabase
-          .from('menu_items')
-          .delete()
-          .in('id', toReplace.map(i => i.id))
-        if (error) throw error
-        toReplace.forEach(i => occupiedDays.delete(i.day_of_week))
-      }
+      const days = [...new Set(toCopy.map(i => i.day_of_week))]
+      const { error: delError } = await supabase
+        .from('menu_items')
+        .delete()
+        .eq('menu_id', targetMenuId)
+        .in('day_of_week', days)
+      if (delError) throw delError
     }
 
-    const rows = sourceItems
-      .filter(s => !occupiedDays.has(s.day_of_week))
-      .map(s => ({
+    const { error } = await supabase
+      .from('menu_items')
+      .insert(toCopy.map(i => ({
+        ...copyableFields(i),
         menu_id: targetMenuId,
-        day_of_week: s.day_of_week,
-        meal_type: 'dinner' as const,
-        recipe_id: s.recipe_id,
-        custom_meal_name: s.custom_meal_name,
-        ingredients: s.ingredients ?? [],
-        notes: s.notes,
-        assigned_to: s.assigned_to
-      }))
-
-    if (!rows.length) return 0
-
-    const { error } = await supabase.from('menu_items').insert(rows)
+        day_of_week: i.day_of_week
+      })))
     if (error) throw error
-    return rows.length
+    return toCopy.length
   }
 
   const addComment = async (menuItemId: string, comment: string) => {
@@ -225,8 +222,8 @@ export const useMenus = () => {
     addMenuItem,
     updateMenuItem,
     deleteMenuItem,
-    copyMealToDay,
-    copyWeekMeals,
+    copyMenuItemToDay,
+    copyMenuItemsToMenu,
     addComment,
     fetchComments
   }

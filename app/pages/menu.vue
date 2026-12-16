@@ -28,11 +28,10 @@
         <button @click="createNewMenu" class="btn btn-primary">
           Create Menu for This Week
         </button>
-        <button @click="copyPreviousWeek" class="btn btn-secondary" :disabled="copyingWeek">
-          {{ copyingWeek ? 'Copying...' : '📋 Copy Previous Week' }}
+        <button @click="openCopyWeek" class="btn btn-secondary">
+          ⧉ Copy from Another Week
         </button>
       </div>
-      <p v-if="copyMessage" class="text-evergreen-600 mt-3">{{ copyMessage }}</p>
     </div>
 
     <div v-else>
@@ -62,15 +61,13 @@
           >
             Request Changes
           </button>
-          <button
-            @click="copyPreviousWeek"
-            class="btn btn-secondary"
-            :disabled="copyingWeek"
-          >
-            {{ copyingWeek ? 'Copying...' : '📋 Copy Previous Week' }}
+        </div>
+        <div class="mt-3">
+          <button @click="openCopyWeek" class="btn btn-secondary">
+            ⧉ Copy from Another Week
           </button>
         </div>
-        <p v-if="copyMessage" class="text-evergreen-600 mt-2">{{ copyMessage }}</p>
+        <p v-if="copySuccess" class="text-green-600 mt-2">✓ {{ copySuccess }}</p>
         <p v-if="emailSuccess" class="text-green-600 mt-2">✓ Approval request sent successfully!</p>
         <p v-if="emailError" class="text-red-600 mt-2">{{ emailError }}</p>
       </div>
@@ -83,9 +80,9 @@
           :day="day"
           :menu-item="getMenuItemForDay(day.dayOfWeek)"
           @add="handleAddMeal(day.dayOfWeek)"
-          @copy="handleCopyMeal(day)"
           @edit="handleEditMeal"
           @delete="handleDeleteMeal"
+          @copy="openCopyDay(day.dayOfWeek)"
         />
       </div>
     </div>
@@ -100,13 +97,18 @@
       @saved="handleMealSaved"
     />
 
-    <!-- Copy Meal from Date Modal -->
-    <CopyMealModal
-      v-if="copyTargetDay && menu"
-      :menu-id="menu.id"
+    <!-- Copy from Week/Day Modal -->
+    <CopyModal
+      v-if="copyMode"
+      :mode="copyMode"
+      :current-week-start="toISODate(currentWeekStart)"
+      :current-menu-id="menu?.id"
       :target-day="copyTargetDay"
-      @close="copyTargetDay = null"
-      @saved="handleMealCopied"
+      :existing-items="menu?.menu_items || []"
+      :copying="copying"
+      @close="copyMode = null"
+      @copy-week="handleCopyWeek"
+      @copy-day="handleCopyDay"
     />
   </div>
 </template>
@@ -114,7 +116,7 @@
 <script setup lang="ts">
 import type { MenuItem } from '~/types/database'
 
-const { fetchMenuByWeek, createMenu, updateMenuStatus, copyWeekMeals } = useMenus()
+const { fetchMenuByWeek, createMenu, updateMenuStatus, copyMenuItemToDay, copyMenuItemsToMenu } = useMenus()
 const { getWeekStart, formatWeekRange, getWeekDays, toISODate, formatDate } = useDateHelpers()
 const { sendApprovalRequest } = useEmailApproval()
 const user = useSupabaseUser()
@@ -128,9 +130,11 @@ const selectedMenuItem = ref<MenuItem | null>(null)
 const sendingEmail = ref(false)
 const emailSuccess = ref(false)
 const emailError = ref('')
-const copyingWeek = ref(false)
-const copyMessage = ref('')
-const copyTargetDay = ref<any>(null)
+
+const copyMode = ref<'week' | 'day' | null>(null)
+const copyTargetDay = ref<number | null>(null)
+const copying = ref(false)
+const copySuccess = ref('')
 
 const weekRange = computed(() => formatWeekRange(currentWeekStart.value))
 const weekDays = computed(() => getWeekDays(currentWeekStart.value))
@@ -201,63 +205,58 @@ const handleDeleteMeal = async (menuItemId: string) => {
   }
 }
 
-const handleCopyMeal = (day: any) => {
-  copyTargetDay.value = day
-}
-
-const handleMealCopied = () => {
-  copyTargetDay.value = null
-  loadMenu()
-}
-
-const flashCopyMessage = (msg: string) => {
-  copyMessage.value = msg
-  setTimeout(() => { copyMessage.value = '' }, 5000)
-}
-
-const copyPreviousWeek = async () => {
-  copyingWeek.value = true
-  copyMessage.value = ''
-  try {
-    const prevDate = new Date(currentWeekStart.value)
-    prevDate.setDate(prevDate.getDate() - 7)
-    const prevMenu = await fetchMenuByWeek(toISODate(getWeekStart(prevDate)))
-    const sourceItems: MenuItem[] = prevMenu?.menu_items || []
-
-    if (!sourceItems.length) {
-      flashCopyMessage('Last week has no meals to copy.')
-      return
-    }
-
-    const existingItems: MenuItem[] = menu.value?.menu_items || []
-    let overwrite = false
-    if (existingItems.length) {
-      overwrite = confirm(
-        'This week already has some meals.\n\n' +
-        'OK = replace them with last week\'s meals\n' +
-        'Cancel = only fill the empty days'
-      )
-    }
-
-    if (!menu.value) {
-      menu.value = await createMenu(toISODate(currentWeekStart.value))
-    }
-
-    const count = await copyWeekMeals(sourceItems, menu.value.id, existingItems, overwrite)
-    await loadMenu()
-    flashCopyMessage(count
-      ? `✓ Copied ${count} meal${count === 1 ? '' : 's'} from last week.`
-      : 'Nothing to copy — every day already has a meal.')
-  } catch (error: any) {
-    alert('Error copying previous week: ' + error.message)
-  } finally {
-    copyingWeek.value = false
-  }
-}
-
 const handleMealSaved = () => {
   showMealModal.value = false
   loadMenu()
+}
+
+const openCopyWeek = () => {
+  copyTargetDay.value = null
+  copyMode.value = 'week'
+}
+
+const openCopyDay = (dayOfWeek: number) => {
+  copyTargetDay.value = dayOfWeek
+  copyMode.value = 'day'
+}
+
+const showCopySuccess = (msg: string) => {
+  copySuccess.value = msg
+  setTimeout(() => copySuccess.value = '', 4000)
+}
+
+const handleCopyWeek = async ({ items, overwrite }: { items: MenuItem[], overwrite: boolean }) => {
+  copying.value = true
+  try {
+    if (!menu.value) {
+      menu.value = await createMenu(toISODate(currentWeekStart.value))
+    }
+    const count = await copyMenuItemsToMenu(items, menu.value.id, menu.value.menu_items || [], overwrite)
+    copyMode.value = null
+    await loadMenu()
+    showCopySuccess(count
+      ? `Copied ${count} meal${count === 1 ? '' : 's'} into this week.`
+      : 'Nothing copied – every day already had a meal.')
+  } catch (error: any) {
+    alert('Error copying week: ' + error.message)
+  } finally {
+    copying.value = false
+  }
+}
+
+const handleCopyDay = async (item: MenuItem) => {
+  if (copyTargetDay.value === null || !menu.value) return
+  copying.value = true
+  try {
+    await copyMenuItemToDay(item, menu.value.id, copyTargetDay.value)
+    copyMode.value = null
+    await loadMenu()
+    showCopySuccess('Meal copied.')
+  } catch (error: any) {
+    alert('Error copying meal: ' + error.message)
+  } finally {
+    copying.value = false
+  }
 }
 
 const requestApprovalViaEmail = async () => {
