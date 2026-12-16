@@ -38,9 +38,14 @@
 
     <div v-else class="text-center py-8">
       <p class="text-slate-400 mb-3">No meal planned</p>
-      <button @click="$emit('add')" class="btn btn-secondary text-sm">
-        + Add Meal
-      </button>
+      <div class="flex flex-col items-center gap-2">
+        <button @click="$emit('add')" class="btn btn-secondary text-sm">
+          + Add Meal
+        </button>
+        <button @click="$emit('copy')" class="text-sm text-primary-600 hover:text-primary-700">
+          Copy from date…
+        </button>
+      </div>
     </div>
   </div>
 </template>
@@ -59,6 +64,7 @@ defineProps<{
 
 defineEmits<{
   add: []
+  copy: []
   edit: [item: MenuItem]
   delete: [id: string]
 }>()

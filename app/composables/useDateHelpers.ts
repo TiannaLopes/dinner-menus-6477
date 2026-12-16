@@ -49,7 +49,27 @@ export const useDateHelpers = () => {
     return date.toISOString().split('T')[0]
   }
 
+  // Parse a "YYYY-MM-DD" string as a local date (avoids UTC shift)
+  const parseLocalDate = (value: string) => {
+    const [y, m, d] = value.split('-').map(Number)
+    return new Date(y, (m || 1) - 1, d || 1)
+  }
+
+  // Monday = 0 ... Sunday = 6 (matches menu_items.day_of_week)
+  const getDayOfWeekIndex = (date: Date) => (date.getDay() + 6) % 7
+
+  // "YYYY-MM-DD" in local time, suitable for <input type="date">
+  const toLocalInputDate = (date: Date) => {
+    const y = date.getFullYear()
+    const m = String(date.getMonth() + 1).padStart(2, '0')
+    const d = String(date.getDate()).padStart(2, '0')
+    return `${y}-${m}-${d}`
+  }
+
   return {
+    parseLocalDate,
+    getDayOfWeekIndex,
+    toLocalInputDate,
     getWeekStart,
     formatWeekRange,
     getWeekDays,
